@@ -1,0 +1,499 @@
+
+# Developer Technology Trends and Demographic Analysis Using Survey Data
+
+import pandas as pd
+import numpy as np
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
+from wordcloud import WordCloud
+import plotly.express as px
+
+df = pd.read_csv("survey_data_updated.csv")
+
+
+# Drop irrelevant columns and minimise dataset
+def Shortlist_DF(df):
+
+    required_columns = [
+        'ResponseId',
+        'LanguageHaveWorkedWith',
+        'DatabaseHaveWorkedWith',
+        'PlatformHaveWorkedWith',
+        'WebframeHaveWorkedWith',
+        'LanguageWantToWorkWith',
+        'DatabaseWantToWorkWith',
+        'PlatformWantToWorkWith',
+        'WebframeWantToWorkWith',
+        'Age',
+        'Country',
+        'EdLevel'
+    ]
+
+    df = df[required_columns].copy()
+    return df
+
+df = Shortlist_DF(df)
+
+
+# Data Cleaning
+def data_cleaning(df):
+
+    # Find and remove duplicate records
+    duplicates = df.duplicated()
+    print("Total Duplicate Records:", duplicates.sum())
+    df.drop_duplicates(inplace=True)
+
+    # Find missing values
+    missing_values = df.isnull().sum()
+    print("\nMissing Values in Each Column:")
+    print(missing_values)
+
+    # Calculate total missing values
+    print("\nTotal Missing Values:", missing_values.sum())
+    
+    return df
+
+
+df = data_cleaning(df)
+
+def Inspecting_dataset(df):
+
+    #Find unique Categories in classes
+    print("\n--- AGE CATEGORIES ---")
+    print(*df['Age'].unique(), sep="\n")
+    print("Total Categories:", df['Age'].nunique())
+
+    print("\n--- EDUCATION LEVELS ---")
+    print(*df['EdLevel'].unique(), sep="\n")
+    print("Total Categories:", df['EdLevel'].nunique())
+
+    #Categories Age Data (Correct Order)
+    age_order = [
+    'Under 18 years old',
+    '18-24 years old',
+    '25-34 years old',
+    '35-44 years old',
+    '45-54 years old',
+    '55-64 years old',
+    '65 years or older',
+    'Prefer not to say'
+    ]
+
+    df['Age'] = pd.Categorical(
+        df['Age'],
+        categories=age_order,
+        ordered=True
+    )
+    
+    #Categories EdLevel data (Correct Order)
+    education_order = [
+    'Primary/elementary school',
+    'Secondary school (e.g. American high school, German Realschule or Gymnasium, etc.)',
+    'Some college/university study without earning a degree',
+    'Associate degree (A.A., A.S., etc.)',
+    'Bachelor’s degree (B.A., B.S., B.Eng., etc.)',
+    'Master’s degree (M.A., M.S., M.Eng., MBA, etc.)',
+    'Professional degree (JD, MD, Ph.D, Ed.D, etc.)',
+    'Something else'
+    ]
+
+    df['EdLevel'] = pd.Categorical(
+        df['EdLevel'],
+        categories=education_order,
+        ordered=True
+    )
+    return df, age_order, education_order
+df, age_order, education_order =Inspecting_dataset(df)
+
+
+
+def process_technology_data(df, column):
+    # Split multiple responses into lists
+    responses = df[column].dropna().str.split(';')
+
+    # Convert each list element into a separate row
+    responses = responses.explode()
+
+    # Remove leading/trailing whitespace
+    responses = responses.str.strip()
+
+    # Remove empty responses
+    responses = responses[responses != '']
+
+    # Count and sort responses in descending order
+    counts = responses.value_counts()
+
+    # Display top 10 technologies
+    print(f"\nTop 10 {column}:")
+    print(counts.head(10))
+
+    return counts
+
+columns = [
+    'LanguageHaveWorkedWith',
+    'DatabaseHaveWorkedWith',
+    'PlatformHaveWorkedWith',
+    'WebframeHaveWorkedWith',
+    'LanguageWantToWorkWith',
+    'DatabaseWantToWorkWith',
+    'PlatformWantToWorkWith',
+    'WebframeWantToWorkWith'
+]
+
+# Store processed results separately
+technology_data = {}
+
+for column in columns:
+    technology_data[column] = process_technology_data(df, column)
+    print(column, df[column].fillna('').str.strip().eq('').sum())
+    
+def verify_dataset_dimensions(df):
+    print("\nDataset Shape:", df.shape)
+    print("Duplicate Records:", df.duplicated().sum())
+    print("Missing Values:", df.isnull().sum().sum())
+verify_dataset_dimensions(df)
+
+df.to_csv('cleaned_survey_data.csv', index=False)
+
+#Data Visualisation
+
+def Current_Technology(technology_data):
+    top_languages = technology_data['LanguageHaveWorkedWith'].head(10)
+    top_databases = technology_data['DatabaseHaveWorkedWith'].head(10)
+    top_platforms = technology_data['PlatformHaveWorkedWith'].head(10)
+    top_webframes = technology_data['WebframeHaveWorkedWith'].head(10)
+
+    # Panel 1: Top 10 Languages Used (Horizontal Bar)
+    fig1 = px.bar(
+        x=top_languages.values,
+        y=top_languages.index,
+        orientation='h',
+        color_discrete_sequence=['#2b5c8f']
+    )
+
+    # Panel 2: Top 10 Databases Used (Column Bar Chart)
+    fig2 = px.bar(
+        x=top_databases.index,
+        y=top_databases.values,
+        color_discrete_sequence=['#2e8b57']
+    )
+
+    # Panel 3: Top 10 Platforms Used (Word Cloud)
+    platform_wordcloud = WordCloud(
+        width=800,
+        height=550,
+        background_color='white',
+        colormap='viridis',
+        max_words=10,
+        random_state=42,
+        collocations=False
+    ).generate_from_frequencies(top_platforms.to_dict())
+
+    platform_image = platform_wordcloud.to_image()
+
+    # Panel 4: Top 10 Web Frameworks Used (Scatter Bubble)
+    fig4 = px.scatter(
+        x=top_webframes.index,
+        y=top_webframes.values,
+        size=top_webframes.values,
+        color=top_webframes.values,
+        size_max=45,
+        color_continuous_scale='Viridis'
+    )
+    fig4.update_traces(
+        text=top_webframes.index,
+        mode='markers+text',
+        textposition='top center',
+        hovertemplate='Framework: %{x}<br>Respondents: %{y}<extra></extra>'
+    )
+
+    current_dashboard = make_subplots(
+        rows=2, cols=2,
+        subplot_titles=(
+            'Top 10 Languages Used',
+            'Top 10 Databases Used',
+            'Top 10 Platforms Used (WordCloud)',
+            'Top 10 Web Frameworks Used'
+        ),
+        specs=[
+            [{'type': 'xy'}, {'type': 'xy'}],
+            [{'type': 'xy'}, {'type': 'xy'}]
+        ],
+        horizontal_spacing=0.12,
+        vertical_spacing=0.20
+    )
+
+    for trace in fig1.data:
+        current_dashboard.add_trace(trace, row=1, col=1)
+    for trace in fig2.data:
+        current_dashboard.add_trace(trace, row=1, col=2)
+    current_dashboard.add_trace(go.Image(z=np.array(platform_image)), row=2, col=1)
+    for trace in fig4.data:
+        current_dashboard.add_trace(trace, row=2, col=2)
+
+    # Apply axis settings directly to the subplot figure
+    current_dashboard.update_yaxes(categoryorder='total ascending', title_text='Language', row=1, col=1)
+    current_dashboard.update_xaxes(title_text='Respondents', row=1, col=1)
+
+    current_dashboard.update_xaxes(tickangle=-35, title_text='Database', row=1, col=2)
+    current_dashboard.update_yaxes(title_text='Respondents', row=1, col=2)
+
+    current_dashboard.update_xaxes(visible=False, row=2, col=1)
+    current_dashboard.update_yaxes(visible=False, row=2, col=1)
+
+    current_dashboard.update_xaxes(tickangle=-35, title_text='Web Framework', row=2, col=2)
+    current_dashboard.update_yaxes(title_text='Respondents', row=2, col=2)
+
+    current_dashboard.update_layout(
+        title_text='Current Technology Usage Dashboard',
+        title_x=0.5,
+        height=950,
+        width=1400,
+        showlegend=False,
+        coloraxis_showscale=False,
+        template='plotly_white'
+    )
+    current_dashboard.show()
+
+
+def Future_Technology(technology_data):
+    top_wanted_languages = technology_data['LanguageWantToWorkWith'].head(10)
+    top_wanted_databases = technology_data['DatabaseWantToWorkWith'].head(10)
+    top_wanted_platforms = technology_data['PlatformWantToWorkWith'].head(10)
+    top_wanted_webframes = technology_data['WebframeWantToWorkWith'].head(10)
+
+    # Panel 1: Top 10 Desired Languages
+    fig5 = px.bar(
+        x=top_wanted_languages.values,
+        y=top_wanted_languages.index,
+        orientation='h',
+        color_discrete_sequence=['#3b7ea1']
+    )
+
+    # Panel 2: Top 10 Desired Databases
+    fig6 = px.bar(
+        x=top_wanted_databases.index,
+        y=top_wanted_databases.values,
+        color_discrete_sequence=['#4e9a6d']
+    )
+
+    # Panel 3: Top 10 Desired Platforms — Treemap
+    fig7 = px.treemap(
+        names=top_wanted_platforms.index,
+        parents=[''] * len(top_wanted_platforms),
+        values=top_wanted_platforms.values,
+        color=top_wanted_platforms.values,
+        color_continuous_scale='Viridis'
+    )
+
+    # Panel 4: Top 10 Desired Web Frameworks — Bubble Scatter (with text labels)
+    fig8 = px.scatter(
+        x=top_wanted_webframes.index,
+        y=top_wanted_webframes.values,
+        size=top_wanted_webframes.values,
+        color=top_wanted_webframes.values,
+        size_max=45,
+        color_continuous_scale='Viridis'
+    )
+    fig8.update_traces(
+        text=top_wanted_webframes.index,
+        mode='markers+text',
+        textposition='top center',
+        hovertemplate='Framework: %{x}<br>Respondents: %{y}<extra></extra>'
+    )
+
+    future_dashboard = make_subplots(
+        rows=2, cols=2,
+        subplot_titles=(
+            'Top 10 Desired Programming Languages',
+            'Top 10 Desired Databases',
+            'Top 10 Desired Platforms',
+            'Top 10 Desired Web Frameworks'
+        ),
+        specs=[
+            [{'type': 'xy'}, {'type': 'xy'}],
+            [{'type': 'domain'}, {'type': 'xy'}]
+        ],
+        horizontal_spacing=0.12,
+        vertical_spacing=0.20
+    )
+
+    for trace in fig5.data:
+        future_dashboard.add_trace(trace, row=1, col=1)
+    for trace in fig6.data:
+        future_dashboard.add_trace(trace, row=1, col=2)
+    for trace in fig7.data:
+        future_dashboard.add_trace(trace, row=2, col=1)
+    for trace in fig8.data:
+        future_dashboard.add_trace(trace, row=2, col=2)
+
+    future_dashboard.update_yaxes(categoryorder='total ascending', title_text='Language', row=1, col=1)
+    future_dashboard.update_xaxes(title_text='Respondents', row=1, col=1)
+
+    future_dashboard.update_xaxes(tickangle=-35, title_text='Database', row=1, col=2)
+    future_dashboard.update_yaxes(title_text='Respondents', row=1, col=2)
+
+    future_dashboard.update_xaxes(tickangle=-35, title_text='Web Framework', row=2, col=2)
+    future_dashboard.update_yaxes(title_text='Respondents', row=2, col=2)
+
+    future_dashboard.update_layout(
+        title_text='Future Technology Trends Dashboard',
+        title_x=0.5,
+        height=950,
+        width=1400,
+        showlegend=False,
+        coloraxis_showscale=False,
+        template='plotly_white'
+    )
+    future_dashboard.show()
+
+
+def Demographics(df, age_order, education_order):
+    # Clean verbose education labels for readable charts & legends
+    short_ed_map = {ed: ed.split(' (')[0] for ed in education_order}
+    short_ed_order = [short_ed_map[ed] for ed in education_order]
+
+    df_demo = df.copy()
+    df_demo['EdLevel_Short'] = df_demo['EdLevel'].map(short_ed_map)
+
+    # Panel 1: Respondents by Age — Pie Chart (legend hidden so it won't clash with Panel 4)
+    age_counts = (
+        df_demo['Age'].dropna().value_counts()
+        .reindex(age_order, fill_value=0)
+        .rename_axis('Age')
+        .reset_index(name='Respondents')
+    )
+    fig9 = px.pie(age_counts, names='Age', values='Respondents', hole=0.35)
+    fig9.update_traces(showlegend=False, textinfo='percent+label')
+
+    # Panel 2: Respondent Count by Country — Map Chart (normalize UN country names)
+    country_fix = {
+        'United States of America': 'United States',
+        'United Kingdom of Great Britain and Northern Ireland': 'United Kingdom',
+        'Russian Federation': 'Russia',
+        'Iran, Islamic Republic of...': 'Iran',
+        'Viet Nam': 'Vietnam',
+        'Republic of Korea': 'South Korea'
+    }
+    country_counts = (
+        df_demo['Country'].dropna()
+        .replace(country_fix)
+        .value_counts()
+        .rename_axis('Country')
+        .reset_index(name='Respondents')
+    )
+    fig10 = px.choropleth(
+        country_counts,
+        locations='Country',
+        locationmode='country names',
+        color='Respondents',
+        hover_name='Country',
+        color_continuous_scale='Viridis'
+    )
+
+    # Panel 3: Respondent Distribution by Education Level — Line Bar Chart
+    education_counts = (
+        df_demo['EdLevel_Short'].dropna().value_counts()
+        .reindex(short_ed_order, fill_value=0)
+        .rename_axis('Education')
+        .reset_index(name='Respondents')
+    )
+    education_counts['Cumulative_Pct'] = (
+        education_counts['Respondents'].cumsum() / education_counts['Respondents'].sum() * 100
+    ).round(1)
+
+    # Panel 4: Respondent Count by Age, Classified by Education Level — Stacked Bar
+    age_education = pd.crosstab(df_demo['Age'], df_demo['EdLevel_Short']).reindex(
+        index=age_order,
+        columns=short_ed_order,
+        fill_value=0
+    )
+    age_education_long = (
+        age_education.reset_index()
+        .melt(id_vars='Age', var_name='Education', value_name='Respondents')
+    )
+    fig12 = px.bar(
+        age_education_long,
+        x='Respondents',
+        y='Age',
+        color='Education',
+        orientation='h'
+    )
+
+    demographic_dashboard = make_subplots(
+        rows=2, cols=2,
+        subplot_titles=(
+            'Respondents by Age',
+            'Respondent Count by Country',
+            'Education Level Distribution (Bar + Cumulative %)',
+            'Respondents by Age and Education Level'
+        ),
+        specs=[
+            [{'type': 'domain'}, {'type': 'geo'}],
+            [{'secondary_y': True}, {'type': 'xy'}]
+        ],
+        horizontal_spacing=0.12,
+        vertical_spacing=0.22
+    )
+
+    for trace in fig9.data:
+        demographic_dashboard.add_trace(trace, row=1, col=1)
+    for trace in fig10.data:
+        demographic_dashboard.add_trace(trace, row=1, col=2)
+
+    # Panel 3 Bar + Cumulative Line
+    demographic_dashboard.add_trace(
+        go.Bar(
+            x=education_counts['Education'],
+            y=education_counts['Respondents'],
+            name='Respondents',
+            marker_color='#4C72B0',
+            showlegend=False
+        ),
+        row=2, col=1, secondary_y=False
+    )
+    demographic_dashboard.add_trace(
+        go.Scatter(
+            x=education_counts['Education'],
+            y=education_counts['Cumulative_Pct'],
+            name='Cumulative %',
+            mode='lines+markers',
+            line=dict(color='#DD8452', width=3),
+            showlegend=False
+        ),
+        row=2, col=1, secondary_y=True
+    )
+
+    for trace in fig12.data:
+        demographic_dashboard.add_trace(trace, row=2, col=2)
+
+    demographic_dashboard.update_xaxes(tickangle=-30, row=2, col=1)
+    demographic_dashboard.update_yaxes(title_text='Respondents', row=2, col=1, secondary_y=False)
+    demographic_dashboard.update_yaxes(title_text='Cumulative %', range=[0, 105], showgrid=False, row=2, col=1, secondary_y=True)
+    demographic_dashboard.update_xaxes(title_text='Number of Respondents', row=2, col=2)
+
+    demographic_dashboard.update_layout(
+        title_text='Demographic Analysis Dashboard',
+        title_x=0.5,
+        height=1100,
+        width=1500,
+        barmode='stack',
+        showlegend=True,
+        coloraxis_showscale=False,
+        template='plotly_white',
+        legend=dict(
+            title='Education Level',
+            orientation='h',
+            yanchor='top',
+            y=-0.12,
+            xanchor='center',
+            x=0.5
+        )
+    )
+    demographic_dashboard.show()
+
+
+#Display Dashboards
+Current_Technology(technology_data)
+Future_Technology(technology_data)
+Demographics(df,age_order,education_order)
