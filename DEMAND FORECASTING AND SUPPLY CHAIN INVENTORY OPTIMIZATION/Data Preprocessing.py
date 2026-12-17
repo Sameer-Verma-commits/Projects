@@ -1,5 +1,5 @@
 import pandas as pd
-import numpy as np
+from sqlalchemy import create_engine
 
 # Load the sales, calendar and selling price datasets
 sales = pd.read_csv("./dataset/sales_train_evaluation.csv")
@@ -230,26 +230,35 @@ def sales_transformation(sales):
 
 sales = sales_transformation(sales)
 
+#Moving cleaned data to database
+def database_insertion(sales, calendar, prices):
 
+    print("\nConnecting To Database")
+    print("-"*40)
+    
+    engine = create_engine("mysql+mysqlconnector://root:1234@localhost/demand_forecasting")
+    
+    calendar.to_sql(
+        "calendar", engine,
+        if_exists="append",
+        index=False,
+        chunksize=10000
+    )
 
+    prices.to_sql(
+        "prices", engine,
+        if_exists="append",
+        index=False,
+        chunksize=10000
+    )
 
+    sales.to_csv(
+        "E:/MySQL/Uploads/sales_processed.csv",
+        index=False,
+        lineterminator="\n"
+    )
 
+    print("Data Inserted Successfully.")
+    engine.dispose()
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+database_insertion(sales, calendar, prices)
